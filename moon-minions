@@ -257,7 +257,7 @@ cmd_play() { # alone | online
   clean_bars 9>&- &
   helpers+=($!)
   if [ -x "$cover" ] && [ -x "$bars" ]; then
-    "$cover" "$wmclass" "$bars" 4 3 >/dev/null 2>&1 9>&- &
+    "$cover" "$wmclass" "$bars" 4 3 ${screen_pid:+alone} >/dev/null 2>&1 9>&- &
     helpers+=($!)
   fi
   cd "$game/$(dirname "$program")"
