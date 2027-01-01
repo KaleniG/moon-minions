@@ -34,12 +34,20 @@ export WINE WINESERVER
 
 bars="${MOONMINIONS_BARS:-$data/bars}" # a small program, see clean_bars
 
+controls="${MOONMINIONS_CONTROLS:-$data/controls.exe}" holes="${MOONMINIONS_HOLES:-$data/holes}" # show_controls needs them
+
+window="" # the size of the small window; empty: full screen
+frame="${MOONMINIONS_FRAME:-$data/frame.so}" # changes the frame of that window, see frame.c
+fit="${MOONMINIONS_FIT:-$data/fit.so}" # the same for full screen, see fit.c
 cover="${MOONMINIONS_COVER:-$data/cover}" # keeps the screen black while the game starts, see cover.c
 
 usage() {
   cat <<'USAGE'
 Usage: moon-minions [command]
 
+  choose             ask whether to start it in full screen or in a window (default)
+  play               start it in full screen
+  window [SIZE]      start it in a window; SIZE is 1040x680 if you don't say
   play               play alone, with a server of its own on this PC (default)
   install [FILE]     set everything up; FILE is "Moon Minions.7z",
                      or a folder with the files that are in it
@@ -125,10 +133,13 @@ wine_settings() {
   local file="$data/settings.reg" wanted
   # With EmulateModeset, Wine enlarges the picture of games that want a small screen, instead
   # of changing the resolution of the real one (Wine 10 and newer).
+  # Without GrabPointer, the mouse stays free. Otherwise, Wine keeps it inside the game's picture, and
+  # in the small window, the button that closes it is out of reach.
   wanted='REGEDIT4
 
 [HKEY_CURRENT_USER\Software\Wine\X11 Driver]
 "EmulateModeset"="Y"
+"GrabPointer"="N"
 
 [HKEY_CURRENT_USER\Software\Wine\WineDbg]
 "ShowCrashDialog"=dword:00000000'
@@ -159,6 +170,18 @@ cmd_install() {
   if [ ! -x "$bars" ] && command -v gcc >/dev/null; then
     gcc -O2 -o "$bars" "$here/bars.c" -lX11 2>/dev/null || echo "Note: bars.c could not be compiled, so white pieces can stay beside the picture." >&2
   fi
+  if [ ! -f "$controls" ] || [ ! -x "$holes" ]; then
+    if ! { i686-w64-mingw32-gcc -O2 -static -o "$controls" "$here/controls/controls.c" &&
+      gcc -O2 -o "$holes" "$here/controls/holes.c" -lX11 -lXext; } 2>/dev/null; then
+      echo "Note: the folder controls could not be compiled, so you will not see the fields and lists of the game." >&2
+    fi
+  fi
+  if [ ! -f "$frame" ] && command -v gcc >/dev/null; then
+    gcc -O2 -shared -fPIC -o "$frame" "$here/frame.c" -ldl 2>/dev/null || echo "Note: frame.c could not be compiled, so the small window will not have the game's name." >&2
+  fi
+  if [ ! -f "$fit" ] && command -v gcc >/dev/null; then
+    gcc -O2 -shared -fPIC -o "$fit" "$here/fit.c" -ldl 2>/dev/null || echo "Note: fit.c could not be compiled, so in full screen, the picture is stretched." >&2
+  fi
   if [ ! -x "$cover" ] && command -v gcc >/dev/null; then
     gcc -O2 -o "$cover" "$here/cover.c" -lX11 -lXrandr 2>/dev/null || echo "Note: cover.c could not be compiled, so the screen flickers while the game starts." >&2
   fi
@@ -184,23 +207,40 @@ clean_bars() {
   for pause in 0.5 0.5 0.5 0.5 1 1 1 2 2 3 3 5 5 10; do
     sleep "$pause"
     for window in $(xdotool search --onlyvisible --class "$wmclass" 2>/dev/null); do
-      timeout 5 "$bars" "$window" 4 3 2>/dev/null || true
+      timeout 5 "$bars" "$window" 520 340 2>/dev/null || true
     done
   done
 }
 
-# The game gets an X server of its own, which fills the screen: that way, the window of its server
-# stays out of sight.
-
-start_screen() { # sets DISPLAY, screen_pid, and the size of that screen
-  local size number
-  screen_pid=""
-  command -v xdotool >/dev/null && size="$(xdotool getdisplaygeometry 2>/dev/null)" || return 0
-  if [ -z "${WAYLAND_DISPLAY:-}" ] || ! command -v Xwayland >/dev/null; then return 0; fi
-  screen_width="${size% *}"
-  screen_height="${size#* }"
+# For the small window, the game gets an X server of its own, which is that window. The game
+# switches it to a small screen, and Wine enlarges the picture to exactly the size of the window.
+start_window() { # sets DISPLAY and screen_pid
+  local number preload=""
+  if [ -z "${WAYLAND_DISPLAY:-}" ]; then die "the small window needs a desktop with Wayland"; fi
+  need Xwayland
+  # Whatever is left of Wine from the last game would still use the other screen
+  "$WINESERVER" -k 9>&- || true
+  # LD_PRELOAD has no way to write a path with these in it
+  case "$frame" in *[\ :]*) ;; *) if [ -f "$frame" ]; then preload="$frame"; fi ;; esac
   exec 7> "$data/screen"
-  Xwayland -displayfd 7 -geometry "${screen_width}x$screen_height" -fullscreen >/dev/null 2>&1 9>&- &
+  local kind=-decorate
+  if [ -n "${FRAME_PICTURE:-}" ]; then kind=-fullscreen preload="$fit"; fi
+  # The X server is always as large as the picture of the game, and the desktop enlarges the window:
+  # 120 is its size as it is, 60 twice as large. Only what leaves no fractions works.
+  # Without -noreset, it would start over if the first program left before the next one came, and the
+  # black cover with it.
+  local scale=120 more=(-noreset)
+  if [ "$kind" = -decorate ] && [ -n "$preload" ]; then
+    scale=$((120 * 520 / ${window%x*}))
+    if [ "$scale" -lt 30 ]; then scale=30; fi
+    while [ $((520 * 120 % scale + 340 * 120 % scale)) -gt 0 ]; do scale=$((scale + 1)); done
+    window="$((520 * 120 / scale))x$((340 * 120 / scale))" more+=(-hidpi)
+  else
+    window="520x340"
+  fi
+  env ${preload:+"LD_PRELOAD=$preload"} FRAME_TITLE="$title" FRAME_APP="$name" \
+    FRAME_SCALE="$scale" \
+    Xwayland -displayfd 7 -geometry "$window" "$kind" "${more[@]}" >/dev/null 2>&1 9>&- &
   screen_pid=$!
   exec 7>&-
   for _ in {1..50}; do
@@ -208,9 +248,11 @@ start_screen() { # sets DISPLAY, screen_pid, and the size of that screen
     if [ -n "$number" ]; then break; fi
     sleep 0.1
   done
-  if [ -z "$number" ]; then kill "$screen_pid" 2>/dev/null || true; screen_pid=""; return 0; fi
+  if [ -z "$number" ]; then kill "$screen_pid" 2>/dev/null || true; die "the small window could not be opened"; fi
   export DISPLAY=":$number"
   unset XAUTHORITY
+  # Otherwise, Wine would open the game on the desktop if somebody closes the window very early
+  unset WAYLAND_DISPLAY
 }
 
 # There is no desktop in that X server, so this does what the game needs of one: it gives the
@@ -218,6 +260,8 @@ start_screen() { # sets DISPLAY, screen_pid, and the size of that screen
 watch_window() {
   local windows focus
   while sleep 0.3; do
+    # Somebody closed the window, maybe before the game was there: then end whatever still starts
+    if ! kill -0 "$screen_pid" 2>/dev/null; then "$WINESERVER" -k 2>/dev/null || true; continue; fi
     windows="$(xdotool search --onlyvisible --class "$wmclass" 2>/dev/null)" || continue
     focus="$(xdotool getwindowfocus 2>/dev/null)" || focus=""
     if [ -z "$focus" ] || ! grep -qx "$focus" <<<"$windows"; then
@@ -233,13 +277,17 @@ wmclass="moon minions.exe"
 # the addresses where the game looks for the server. Nothing leaves the PC.
 play_alone() {
   # shellcheck disable=SC2016
-  unshare --user --map-current-user --keep-caps --net bash -c '
+  CONTROLS="$controls" HOLES="$holes" unshare --user --map-current-user --keep-caps --net bash -c '
     ip link set lo up
     for address in 208.180.236.57 208.180.236.118; do ip address add "$address/32" dev lo; done
     "$WINE" server.exe >/dev/null 2>&1 &
     sleep 3
+    # Wine draws the picture of the game above its fields and lists. This cuts holes for them.
+    if [ -n "$2" ] && [ -f "$CONTROLS" ] && [ -x "$HOLES" ]; then
+      "$WINE" "$CONTROLS" "$3" 2>/dev/null | "$HOLES" "$4" 520 340 >/dev/null 2>&1 &
+    fi
     "$WINE" "$1" || true
-    "$WINESERVER" -k' _ "$1"
+    "$WINESERVER" -k' _ "$1" "$window" "Moon Minions" "$wmclass"
 }
 
 cmd_play() { # alone | online
@@ -251,13 +299,24 @@ cmd_play() { # alone | online
   flock -n 9 || die "the game is already open"
   # Nothing of Wine may keep that lock, some of it stays for a while: 9>&-
   wine_settings
-  local screen_pid screen_width screen_height
-  start_screen
-  if [ -n "$screen_pid" ]; then watch_window 9>&- & helpers+=($!); fi
-  clean_bars 9>&- &
+  local screen_pid=""
+  # The fields and lists of the game are only at the right place in an X server with the shape of its
+  # picture. So for full screen, the game gets one as small as the picture, and the desktop enlarges
+  # all of that.
+  if [ -z "$window" ] && [ -n "${WAYLAND_DISPLAY:-}" ] && [ -f "$fit" ] && [[ "$fit" != *[\ :]* ]] &&
+    command -v Xwayland >/dev/null; then
+    window="520x340"
+    export FRAME_PICTURE="$window"
+  fi
+  if [ -n "$window" ]; then
+    start_window
+    watch_window 9>&- &
+  else
+    clean_bars 9>&- &
+  fi
   helpers+=($!)
   if [ -x "$cover" ] && [ -x "$bars" ]; then
-    "$cover" "$wmclass" "$bars" 4 3 ${screen_pid:+alone} >/dev/null 2>&1 9>&- &
+    "$cover" "$wmclass" "$bars" 520 340 ${screen_pid:+alone} >/dev/null 2>&1 9>&- &
     helpers+=($!)
   fi
   cd "$game/$(dirname "$program")"
@@ -276,23 +335,48 @@ cmd_play() { # alone | online
   if [ -n "$screen_pid" ]; then "$WINESERVER" -k 9>&- || true; kill "$screen_pid" 2>/dev/null || true; fi
 }
 
+# What the app menu starts
+cmd_choose() {
+  local answer="" result=0
+  if command -v zenity >/dev/null; then
+    answer="$(zenity --question --no-wrap --title="$title" --icon="$name" \
+      --text="How do you want to play?" --ok-label="Full Screen" --cancel-label="Cancel" \
+      --extra-button="Small Window" 2>/dev/null)" || result=$?
+    if [ "$answer" = "Small Window" ]; then
+      window="1040x680"
+    elif [ "$result" = 1 ]; then
+      return
+    fi # anything else: full screen, also if the question didn't work
+  fi
+  cmd_play alone
+}
+
 cmd_menu() {
   [ -z "${MOONMINIONS_PACKAGED:-}" ] || die "the package already added it to the app menu"
   local share="${XDG_DATA_HOME:-$HOME/.local/share}"
   [ -f "$here/icon.png" ] || die "icon.png should be next to this script"
   mkdir -p "$share/applications" "$share/icons/hicolor/256x256/apps" "$data"
   # A copy, so that the menu entry keeps working when the download is deleted.
-  if [ "$here" != "$(cd "$data" && pwd)" ]; then cp -r "$here/$name" "$here/icon.png" "$here/bars.c" "$here/cover.c" "$data/"; fi
+  if [ "$here" != "$(cd "$data" && pwd)" ]; then cp -r "$here/$name" "$here/icon.png" "$here/bars.c" "$here/frame.c" "$here/cover.c" "$here/fit.c" "$here/controls" "$data/"; fi
   cp "$here/icon.png" "$share/icons/hicolor/256x256/apps/$name.png"
   cat > "$share/applications/$name.desktop" <<ENTRY
 [Desktop Entry]
 Type=Application
 Name=$title
 Comment=Small robots on a green moon
-Exec="$data/$name"
+Exec="$data/$name" choose
 Icon=$name
 Categories=Game;
 StartupWMClass=moon minions.exe
+Actions=full;window;
+
+[Desktop Action full]
+Name=Play in Full Screen
+Exec="$data/$name" play
+
+[Desktop Action window]
+Name=Play in a Small Window
+Exec="$data/$name" window
 ENTRY
   if command -v update-desktop-database >/dev/null; then update-desktop-database -q "$share/applications" || true; fi
   say "Added to your app menu."
@@ -303,8 +387,14 @@ cmd_status() {
   echo "Wine : $("$WINE" --version 2>/dev/null || echo 'not installed')"
 }
 
-case "${1:-play}" in
+case "${1:-choose}" in
+  choose) cmd_choose ;;
   play) cmd_play alone ;;
+  window)
+    window="${2:-1040x680}"
+    [[ "$window" =~ ^[0-9]+x[0-9]+$ ]] || die "the size should look like 1040x680"
+    cmd_play alone
+    ;;
   install) cmd_install "${2:-}" ;;
   menu) cmd_menu ;;
   status) cmd_status ;;

@@ -87,7 +87,7 @@ There is also `overlays.default`, which adds `pkgs.moon-minions`.
 
 ```sh
 sudo dpkg --add-architecture i386 && sudo apt update
-sudo apt install wine wine32:i386 7zip xdotool gcc libx11-dev xwayland libxrandr-dev iproute2
+sudo apt install wine wine32:i386 7zip xdotool gcc libx11-dev xwayland gcc-mingw-w64-i686 libxext-dev libxrandr-dev zenity iproute2
 ```
 
 Then, in the folder with this README:
@@ -101,7 +101,7 @@ Then, in the folder with this README:
 ## Fedora
 
 ```sh
-sudo dnf install wine 7zip xdotool gcc libX11-devel xorg-x11-server-Xwayland libXrandr-devel iproute
+sudo dnf install wine 7zip xdotool gcc libX11-devel xorg-x11-server-Xwayland mingw32-gcc libXext-devel libXrandr-devel zenity iproute
 ```
 
 Then the same three commands as for [Debian](#debian-ubuntu-mint).
@@ -109,7 +109,7 @@ Then the same three commands as for [Debian](#debian-ubuntu-mint).
 ## Arch
 
 ```sh
-sudo pacman -S wine 7zip xdotool gcc libx11 xorg-xwayland libxrandr iproute2
+sudo pacman -S wine 7zip xdotool gcc libx11 xorg-xwayland mingw-w64-gcc libxext libxrandr zenity iproute2
 ```
 
 Then the same three commands as for [Debian](#debian-ubuntu-mint).
@@ -117,8 +117,8 @@ Then the same three commands as for [Debian](#debian-ubuntu-mint).
 ## Other Linux
 
 Install Wine 10 or newer with support for 32-bit programs, and `7z` (or `bsdtar`) for the archive,
-`xdotool`, `gcc` with the headers of X11, `Xwayland`, `ip` (iproute2). Then use the same three
-commands as for [Debian](#debian-ubuntu-mint).
+`xdotool`, `gcc` with the headers of X11, `Xwayland`, `zenity`, `i686-w64-mingw32-gcc`, `ip`
+(iproute2). Then use the same three commands as for [Debian](#debian-ubuntu-mint).
 
 ## Windows
 
@@ -131,12 +131,20 @@ Not tested here.
 
 ## Playing
 
-Type a name and click *Start*. The mouse in menus, arrow keys to walk. Escape or Alt + F4 leaves the
-game.
+Click the field to change your name, then click *Start*. The mouse in menus, arrow keys to walk.
+Escape or Alt + F4 leaves the game.
+
+**Full screen or a small window:** the game asks when it starts. To skip the question, right-click
+the game in the app menu, or run `moon-minions play` or `moon-minions window`. The game's picture
+has 520x340 points, and the window shows it at twice that size; for another size, put it behind, for
+example `moon-minions window 780x510`. The window needs a desktop with Wayland.
 
 All commands:
 
 ```
+moon-minions                  start the game; asks whether to use full screen or a window
+moon-minions play             start it in full screen
+moon-minions window [SIZE]    start it in a window, 1040x680 if you don't say how large
 moon-minions                  play alone, with a server of its own
 moon-minions install [FILE]   set everything up
 moon-minions menu             add the game to the app menu (not needed on NixOS)
@@ -161,12 +169,20 @@ the program of the server came with the game. So the script starts both in a net
 your PC, and there are no other players. Some systems don't allow such networks for everybody, for
 example Ubuntu since 24.04; there, the game starts without a server.
 
-**A screen of its own.** So that the window of that server stays out of sight, the game runs in an X
-server of its own (`Xwayland`, in full screen). This needs a desktop with Wayland; elsewhere, you
-see that window behind the game.
+**Fields and lists.** The name, the chat and the lists are ordinary fields of Windows, and Wine
+draws the picture of the game above them: you would not see them. `controls/controls.c`, a small
+Windows program, looks where they are, and `controls/holes.c` cuts holes into the picture there.
+That only works in an X server with the shape of the picture. So on a desktop with Wayland, the game
+gets one of its own (`Xwayland`) also in full screen, just as large as the picture, and the desktop
+enlarges all of it. `fit.c` sees to it that it keeps its shape. For a larger window, `frame.c` tells
+`Xwayland` to have it enlarged, too.
 
 **The black bars.** White pieces of the game's window can stay beside the picture. `bars.c`, a small
 program, paints them black a few times while the game starts.
+
+**The small window.** The game itself only knows full screen. For the window, it gets an X server of
+its own (`Xwayland`), which is that window: the game fills its screen as always, and that is just
+the window. `frame.c` gives the window the name and icon of the game, and keeps its size.
 
 **While it starts,** the game shows a small window and white areas before its picture. `cover.c`, a
 small program, keeps the screen black until the picture is there.
