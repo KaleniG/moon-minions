@@ -18,6 +18,8 @@
 , xdotool
 , xwayland
 , zenity
+, fluidsynth
+, soundfont-generaluser-gs
 , libxext
 , pkgsCross
 , bash
@@ -39,7 +41,7 @@ let
   wrapperArgs = [
     "--set" "MOONMINIONS_PACKAGED" "1"
     "--prefix" "PATH" ":" (lib.makeBinPath [
-      winePackage coreutils findutils gnugrep gnused libnotify p7zip util-linux xdotool xwayland zenity bash iproute2
+      winePackage coreutils findutils gnugrep gnused libnotify p7zip util-linux xdotool xwayland zenity bash iproute2 fluidsynth
     ])
   ] ++ lib.optionals (gameFolder != null) [
     # Double quotes, so that $HOME in it works.
@@ -95,7 +97,7 @@ stdenv.mkDerivation {
   '';
 
   postFixup = ''
-    wrapProgram $out/bin/moon-minions ${lib.escapeShellArgs wrapperArgs} --set MOONMINIONS_BARS $out/libexec/moon-minions/bars --set MOONMINIONS_FRAME $out/libexec/moon-minions/frame.so --set MOONMINIONS_FIT $out/libexec/moon-minions/fit.so --set MOONMINIONS_COVER $out/libexec/moon-minions/cover --set MOONMINIONS_CONTROLS ${controls}/controls.exe --set MOONMINIONS_HOLES $out/libexec/moon-minions/holes
+    wrapProgram $out/bin/moon-minions ${lib.escapeShellArgs wrapperArgs} --set MOONMINIONS_BARS $out/libexec/moon-minions/bars --set MOONMINIONS_FRAME $out/libexec/moon-minions/frame.so --set MOONMINIONS_FIT $out/libexec/moon-minions/fit.so --set MOONMINIONS_COVER $out/libexec/moon-minions/cover --set MOONMINIONS_CONTROLS ${controls}/controls.exe --set MOONMINIONS_HOLES $out/libexec/moon-minions/holes --set MOONMINIONS_SOUNDFONT ${soundfont-generaluser-gs}/share/soundfonts/GeneralUser-GS.sf2
   '';
 
   meta = {

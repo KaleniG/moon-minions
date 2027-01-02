@@ -87,7 +87,7 @@ There is also `overlays.default`, which adds `pkgs.moon-minions`.
 
 ```sh
 sudo dpkg --add-architecture i386 && sudo apt update
-sudo apt install wine wine32:i386 7zip xdotool gcc libx11-dev xwayland gcc-mingw-w64-i686 libxext-dev libxrandr-dev zenity iproute2
+sudo apt install wine wine32:i386 7zip xdotool gcc libx11-dev xwayland gcc-mingw-w64-i686 libxext-dev libxrandr-dev zenity iproute2 fluidsynth fluid-soundfont-gm
 ```
 
 Then, in the folder with this README:
@@ -101,7 +101,7 @@ Then, in the folder with this README:
 ## Fedora
 
 ```sh
-sudo dnf install wine 7zip xdotool gcc libX11-devel xorg-x11-server-Xwayland mingw32-gcc libXext-devel libXrandr-devel zenity iproute
+sudo dnf install wine 7zip xdotool gcc libX11-devel xorg-x11-server-Xwayland mingw32-gcc libXext-devel libXrandr-devel zenity iproute fluidsynth fluid-soundfont-gm
 ```
 
 Then the same three commands as for [Debian](#debian-ubuntu-mint).
@@ -109,7 +109,7 @@ Then the same three commands as for [Debian](#debian-ubuntu-mint).
 ## Arch
 
 ```sh
-sudo pacman -S wine 7zip xdotool gcc libx11 xorg-xwayland mingw-w64-gcc libxext libxrandr zenity iproute2
+sudo pacman -S wine 7zip xdotool gcc libx11 xorg-xwayland mingw-w64-gcc libxext libxrandr zenity iproute2 fluidsynth soundfont-fluid
 ```
 
 Then the same three commands as for [Debian](#debian-ubuntu-mint).
@@ -118,7 +118,8 @@ Then the same three commands as for [Debian](#debian-ubuntu-mint).
 
 Install Wine 10 or newer with support for 32-bit programs, and `7z` (or `bsdtar`) for the archive,
 `xdotool`, `gcc` with the headers of X11, `Xwayland`, `zenity`, `i686-w64-mingw32-gcc`, `ip`
-(iproute2). Then use the same three commands as for [Debian](#debian-ubuntu-mint).
+(iproute2), `fluidsynth` with a sound font. Then use the same three commands as for
+[Debian](#debian-ubuntu-mint).
 
 ## Windows
 
@@ -187,6 +188,12 @@ the window. `frame.c` gives the window the name and icon of the game, and keeps 
 **While it starts,** the game shows a small window and white areas before its picture. `cover.c`, a
 small program, keeps the screen black until the picture is there.
 
+**The music.** It is MIDI: only notes, no sound. Windows has a synthesizer that plays them, Wine
+doesn't. So the script starts [FluidSynth](https://www.fluidsynth.org) together with the game. The
+instruments come from a sound font: with Nix, that is [GeneralUser
+GS](https://schristiancollins.com/generaluser.php), elsewhere the one of your system, so the music
+may sound a bit different there.
+
 Tested in December 2026 with Wine 11.21 on NixOS with GNOME. The other systems are not tested.
 
 ## If something doesn't work
@@ -201,6 +208,8 @@ Tested in December 2026 with Wine 11.21 on NixOS with GNOME. The other systems a
 - The script, the Nix files and this text: [MIT](LICENSE).
 - The game and its pictures, including the one in `icon.png`: © Scott Cawthon. This project has nothing to do
   with them. Please don't upload the game here or ask for it in the issues.
+- GeneralUser GS, which only the Nix package uses: © S. Christian Collins, under
+  [its own free license](https://github.com/mrbumpy409/GeneralUser-GS/blob/main/documentation/LICENSE.txt).
 
 `./make-zip "Moon Minions.7z"` packs this project together with the game into a zip in `dist/`, or in the
 folder you name behind it, for your own computers (needs `zip` and `7z`).
